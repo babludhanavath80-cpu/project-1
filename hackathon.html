@@ -1,0 +1,466 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Student Finance Manager — Hackathon</title>
+
+  <!-- Chart.js CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <style>
+    :root{
+      --bg:#f6f8fb; --card:#ffffff; --muted:#6b7280; --accent:#2563eb; --danger:#ef4444; --success:#10b981;
+      --glass: rgba(255,255,255,0.6);
+      font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0; padding:20px; background:linear-gradient(180deg,#eef2ff 0%, var(--bg) 100%);
+      color:#0f172a;
+    }
+    .container{max-width:1100px;margin:0 auto;display:grid;grid-template-columns:1fr 380px;gap:20px;}
+    header{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:6px}
+    h1{font-size:20px;margin:0}
+    .card{background:var(--card);border-radius:12px;box-shadow:0 6px 18px rgba(15,23,42,0.06);padding:16px}
+    .muted{color:var(--muted);font-size:13px}
+    /* left column */
+    .left{display:flex;flex-direction:column;gap:16px}
+    .form-row{display:flex;gap:8px;align-items:center}
+    input, select, button{padding:8px 10px;border-radius:8px;border:1px solid #e6edf6;font-size:14px}
+    button{background:var(--accent);color:white;border:none;cursor:pointer}
+    button.secondary{background:transparent;color:var(--accent);border:1px solid rgba(37,99,235,0.15)}
+    .expenses-list{max-height:280px;overflow:auto;margin-top:8px}
+    .expense-item{display:flex;justify-content:space-between;padding:8px 6px;border-radius:8px}
+    .expense-item:nth-child(odd){background:rgba(15,23,42,0.02)}
+    .category-pill{font-size:12px;padding:4px 8px;border-radius:999px;background:rgba(37,99,235,0.08);color:var(--accent)}
+    .small{font-size:13px}
+    /* right column */
+    .right{display:flex;flex-direction:column;gap:16px}
+    .kpi-grid{display:flex;gap:12px;flex-wrap:wrap}
+    .kpi{flex:1;min-width:160px;padding:12px;border-radius:10px;background:linear-gradient(180deg,var(--glass),#fff)}
+    .progress{height:12px;background:#e6edf6;border-radius:999px;overflow:hidden;margin-top:8px}
+    .progress > i{display:block;height:100%;background:linear-gradient(90deg,var(--accent),#60a5fa);width:0%}
+    canvas{width:100%!important;height:220px!important}
+    .alert{padding:10px;border-radius:10px;background:rgba(239,68,68,0.08);color:var(--danger);display:flex;gap:8px;align-items:center}
+    footer{grid-column:1/-1;text-align:center;color:var(--muted);font-size:13px;margin-top:10px}
+    @media(max-width:980px){.container{grid-template-columns:1fr;}.right{order:2}}
+  </style>
+</head>
+<body>
+
+  <div class="container">
+    <header>
+      <div>
+        <h1>Student Finance Manager</h1>
+        <div class="muted">Expense categorization • predictive spending • goals & alerts</div>
+      </div>
+      <div>
+        <button id="notifyToggle" class="secondary">Enable Notifications</button>
+      </div>
+    </header>
+
+    <!-- LEFT: Main app -->
+    <div class="left">
+      <div class="card">
+        <h3 style="margin:0 0 8px 0">Add Expense</h3>
+        <div class="muted small">Add a transaction — app will auto-categorize by keywords.</div>
+
+        <div style="margin-top:10px;" class="form-row">
+          <input id="desc" placeholder="Description (e.g., coffee at cafe)" style="flex:2"/>
+          <input id="amount" type="number" placeholder="Amount" style="width:110px" />
+          <select id="categorySelect" style="width:160px">
+            <option value="">Auto-categorize</option>
+            <option value="Food">Food</option>
+            <option value="Transport">Transport</option>
+            <option value="Rent">Rent</option>
+            <option value="Entertainment">Entertainment</option>
+            <option value="Utilities">Utilities</option>
+            <option value="Other">Other</option>
+          </select>
+          <button id="addExpenseBtn">Add</button>
+        </div>
+
+        <div style="margin-top:12px;display:flex;gap:8px;align-items:center">
+          <input id="date" type="date" style="padding:8px;border-radius:8px;border:1px solid #e6edf6" />
+          <button id="clearData" class="secondary">Clear All Data</button>
+        </div>
+
+        <div class="expenses-list" id="expensesList" style="margin-top:12px"></div>
+      </div>
+
+      <div class="card">
+        <h3 style="margin:0 0 8px 0">Goals</h3>
+        <div class="muted small">Create savings goals and track progress.</div>
+
+        <div style="margin-top:10px;display:flex;gap:8px">
+          <input id="goalName" placeholder="Goal name" />
+          <input id="goalAmount" type="number" placeholder="Target" style="width:120px" />
+          <button id="addGoalBtn">Add Goal</button>
+        </div>
+
+        <div id="goalsList" style="margin-top:12px"></div>
+      </div>
+    </div>
+
+    <!-- RIGHT: Dashboard -->
+    <aside class="right">
+      <div class="card">
+        <h3 style="margin:0 0 8px 0">Overview</h3>
+        <div class="kpi-grid">
+          <div class="kpi">
+            <div class="muted small">Monthly Budget</div>
+            <div style="font-size:20px;font-weight:600">₹ <span id="budgetValue">15000</span></div>
+            <div class="muted small" style="margin-top:6px">Set a monthly budget to receive alerts</div>
+            <div style="margin-top:8px" class="form-row">
+              <input id="budgetInput" type="number" placeholder="Set Budget" />
+              <button id="setBudget">Set</button>
+            </div>
+          </div>
+
+          <div class="kpi">
+            <div class="muted small">This Month Spend</div>
+            <div style="font-size:20px;font-weight:600">₹ <span id="monthSpend">0</span></div>
+            <div class="muted small">Remaining: ₹ <span id="remaining">0</span></div>
+          </div>
+
+          <div class="kpi">
+            <div class="muted small">Predicted Next Month</div>
+            <div style="font-size:20px;font-weight:600">₹ <span id="predicted">0</span></div>
+            <div class="muted small" id="predictedHint">Based on past months trend</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 style="margin:0 0 8px 0">Spending Trend</h3>
+        <canvas id="trendChart"></canvas>
+      </div>
+
+      <div class="card">
+        <h3 style="margin:0 0 8px 0">Category Breakdown</h3>
+        <canvas id="pieChart" style="height:200px"></canvas>
+      </div>
+
+      <div id="alertsArea"></div>
+    </aside>
+
+    <footer>Made for hackathon — Student Finance Manager • Save this file and open in browser</footer>
+  </div>
+
+<script>
+/* ========== Data model & persistence ========== */
+const STORAGE_KEY = 'sfm_data_v1';
+let state = {
+  expenses: [], // {id, date(ISO), desc, amount, category}
+  goals: [],    // {id,name,target,progress}
+  budget: 15000
+};
+
+function loadState(){ const raw = localStorage.getItem(STORAGE_KEY); if(raw){ try{ state = JSON.parse(raw);}catch(e){console.warn('load error',e)} } }
+function saveState(){ localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
+
+/* ========== Utilities ========== */
+function uid(prefix='id'){return prefix+Math.random().toString(36).slice(2,9)}
+function formatAmt(n){ return Number(n).toFixed(2) }
+function todayISO(){ const d=new Date(); d.setMinutes(d.getMinutes()-d.getTimezoneOffset()); return d.toISOString().slice(0,10) }
+
+/* ========== Auto-categorization rules (simple keyword-based) ========== */
+const CATEGORY_RULES = [
+  {cat:'Food', keywords:['coffee','cafe','restaurant','diner','meal','lunch','breakfast','dinner','uber eats','zomato']},
+  {cat:'Transport', keywords:['bus','train','uber','ola','cab','metro','petrol','fuel']},
+  {cat:'Rent', keywords:['rent','hostel','apartment','flat']},
+  {cat:'Entertainment', keywords:['movie','netflix','spotify','concert','game','netflix']},
+  {cat:'Utilities', keywords:['electricity','water','bill','internet','phone']},
+];
+
+function autoCategorize(desc){
+  if(!desc) return 'Other';
+  const t = desc.toLowerCase();
+  for(const r of CATEGORY_RULES){
+    for(const k of r.keywords){
+      if(t.includes(k)) return r.cat;
+    }
+  }
+  return 'Other';
+}
+
+/* ========== UI wiring ========== */
+const descEl = document.getElementById('desc');
+const amountEl = document.getElementById('amount');
+const dateEl = document.getElementById('date');
+const categorySelect = document.getElementById('categorySelect');
+const addExpenseBtn = document.getElementById('addExpenseBtn');
+const expensesList = document.getElementById('expensesList');
+const budgetValue = document.getElementById('budgetValue');
+const budgetInput = document.getElementById('budgetInput');
+const setBudgetBtn = document.getElementById('setBudget');
+const monthSpendEl = document.getElementById('monthSpend');
+const remainingEl = document.getElementById('remaining');
+const predictedEl = document.getElementById('predicted');
+const predictedHint = document.getElementById('predictedHint');
+const trendCtx = document.getElementById('trendChart').getContext('2d');
+const pieCtx = document.getElementById('pieChart').getContext('2d');
+const addGoalBtn = document.getElementById('addGoalBtn');
+const goalsList = document.getElementById('goalsList');
+const goalName = document.getElementById('goalName');
+const goalAmount = document.getElementById('goalAmount');
+const clearDataBtn = document.getElementById('clearData');
+const alertsArea = document.getElementById('alertsArea');
+const notifyToggle = document.getElementById('notifyToggle');
+
+dateEl.value = todayISO();
+
+/* ========== Charts ========== */
+let trendChart = new Chart(trendCtx, {
+  type:'line',
+  data:{labels:[], datasets:[{label:'Monthly Spend', data:[], fill:true, tension:0.25}]},
+  options:{animation:false, plugins:{legend:{display:false}}}
+});
+let pieChart = new Chart(pieCtx, {
+  type:'doughnut',
+  data:{labels:[], datasets:[{data:[], backgroundColor:[]}]},
+  options:{animation:false, plugins:{legend:{position:'bottom'}}}
+});
+
+/* ========== Core logic ========== */
+function recalcAll(){
+  saveState();
+  // Update UI numbers
+  budgetValue.textContent = state.budget;
+  // compute month totals for last 6 months
+  const monthsMap = {}; // "YYYY-MM" => total
+  const now = new Date();
+  for(const e of state.expenses){
+    const d = new Date(e.date);
+    const key = d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0');
+    monthsMap[key] = (monthsMap[key]||0) + Number(e.amount);
+  }
+  // prepare last 6 months labels
+  const labels = [];
+  const values = [];
+  for(let i=5;i>=0;i--){
+    const d = new Date(now.getFullYear(), now.getMonth()-i, 1);
+    const key = d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0');
+    labels.push(d.toLocaleString(undefined,{month:'short',year:'2-digit'}));
+    values.push(Math.round((monthsMap[key]||0)*100)/100);
+  }
+
+  // update trend chart
+  trendChart.data.labels = labels;
+  trendChart.data.datasets[0].data = values;
+  trendChart.update();
+
+  // category breakdown for pie
+  const catMap = {};
+  for(const e of state.expenses){
+    catMap[e.category] = (catMap[e.category]||0) + Number(e.amount);
+  }
+  const pieLabels = Object.keys(catMap);
+  const pieValues = pieLabels.map(k=>Math.round(catMap[k]*100)/100);
+  pieChart.data.labels = pieLabels;
+  pieChart.data.datasets[0].data = pieValues;
+  // simple color palette
+  pieChart.data.datasets[0].backgroundColor = pieLabels.map((_,i)=>`hsl(${(i*60)%360} 70% 60%)`);
+  pieChart.update();
+
+  // this month spend & remaining
+  const thisMonthKey = now.getFullYear() + '-' + String(now.getMonth()+1).padStart(2,'0');
+  const thisMonthSpend = Math.round((monthsMap[thisMonthKey]||0)*100)/100;
+  monthSpendEl.textContent = formatAmt(thisMonthSpend);
+  remainingEl.textContent = formatAmt(Math.max(0, state.budget - thisMonthSpend));
+
+  // predicted next month: use linear regression on the 6 months values
+  const predicted = predictNext(values);
+  predictedEl.textContent = formatAmt(predicted);
+
+  // budget alert if predicted > budget or this month > budget
+  alertsArea.innerHTML = '';
+  if(thisMonthSpend > state.budget){
+    showAlert(`You're over your budget this month: ₹${formatAmt(thisMonthSpend)} > ₹${formatAmt(state.budget)}`);
+  } else if(predicted > state.budget){
+    showAlert(`Warning: predicted next-month spend ₹${formatAmt(predicted)} exceeds your budget ₹${formatAmt(state.budget)}`);
+  }
+
+  // update expenses list (most recent first)
+  renderExpenses();
+  renderGoals();
+}
+
+/* Simple linear regression to forecast next value
+   x values are 0..n-1, y are array values. If all zeros or too small, return avg.
+*/
+function predictNext(y){
+  const n = y.length;
+  if(n === 0) return 0;
+  // if all equal, return same
+  const allSame = y.every(v => Math.abs(v - y[0]) < 1e-9);
+  if(allSame) return y[0];
+  // compute slope m and intercept b
+  let sumX=0,sumY=0,sumXY=0,sumX2=0;
+  for(let i=0;i<n;i++){
+    const x=i, val=y[i];
+    sumX += x; sumY += val;
+    sumXY += x*val;
+    sumX2 += x*x;
+  }
+  const denom = (n*sumX2 - sumX*sumX) || 1;
+  const m = (n*sumXY - sumX*sumY)/denom;
+  const b = (sumY - m*sumX)/n;
+  const next = m*(n) + b;
+  // don't predict negative spending
+  return Math.max(0, next);
+}
+
+/* ========== Rendering helpers ========== */
+function renderExpenses(){
+  expensesList.innerHTML = '';
+  const arr = [...state.expenses].sort((a,b)=>new Date(b.date)-new Date(a.date));
+  for(const e of arr){
+    const el = document.createElement('div');
+    el.className = 'expense-item';
+    el.innerHTML = `
+      <div style="display:flex;flex-direction:column">
+        <div style="font-weight:600">${e.desc || '(no desc)'}</div>
+        <div class="muted small">${new Date(e.date).toLocaleDateString()} • <span class="category-pill">${e.category}</span></div>
+      </div>
+      <div style="text-align:right">
+        <div style="font-weight:700">₹ ${formatAmt(e.amount)}</div>
+        <div style="margin-top:6px;display:flex;gap:6px;justify-content:flex-end">
+          <button class="secondary" data-id="${e.id}" onclick="editExpense(event)">Edit</button>
+          <button style="background:transparent;border:1px solid rgba(239,68,68,0.08);color:var(--danger)" data-id="${e.id}" onclick="deleteExpense(event)">Delete</button>
+        </div>
+      </div>
+    `;
+    expensesList.appendChild(el);
+  }
+}
+
+function renderGoals(){
+  goalsList.innerHTML = '';
+  for(const g of state.goals){
+    const pct = Math.min(100, Math.round((g.progress/g.target)*100));
+    const wrapper = document.createElement('div');
+    wrapper.style.marginBottom = '8px';
+    wrapper.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <div>
+          <div style="font-weight:600">${g.name}</div>
+          <div class="muted small">Target ₹${formatAmt(g.target)} • Saved ₹${formatAmt(g.progress)}</div>
+        </div>
+        <div style="text-align:right">
+          <div style="font-weight:700">${pct}%</div>
+          <div style="margin-top:6px;display:flex;gap:8px">
+            <button class="secondary" data-id="${g.id}" onclick="addToGoal(event)">Add ₹</button>
+            <button style="background:transparent;border:1px solid rgba(0,0,0,0.06)" data-id="${g.id}" onclick="removeGoal(event)">Remove</button>
+          </div>
+        </div>
+      </div>
+      <div class="progress" aria-hidden><i style="width:${pct}%"></i></div>
+    `;
+    goalsList.appendChild(wrapper);
+  }
+}
+
+/* ========== Actions ========== */
+addExpenseBtn.addEventListener('click', ()=>{
+  const desc = descEl.value.trim();
+  const amount = Number(amountEl.value || 0);
+  const date = dateEl.value || todayISO();
+  if(!amount || amount <= 0){ alert('Enter a positive amount'); return; }
+  const cat = categorySelect.value || autoCategorize(desc);
+  const item = { id: uid('exp_'), date, desc, amount: amount, category: cat };
+  state.expenses.push(item);
+  // Optionally: associate spend with goals (user action)
+  descEl.value = ''; amountEl.value = ''; categorySelect.value = '';
+  recalcAll();
+  maybeNotify(`Added expense ₹${formatAmt(item.amount)} (${item.category})`);
+});
+
+clearDataBtn.addEventListener('click', ()=>{
+  if(confirm('Clear all stored data? This cannot be undone.')){ state = {expenses:[],goals:[],budget:15000}; saveState(); recalcAll(); }
+});
+
+setBudgetBtn.addEventListener('click', ()=>{
+  const val = Number(budgetInput.value || 0);
+  if(val <= 0){ alert('Enter valid budget'); return; }
+  state.budget = val; budgetInput.value = ''; recalcAll();
+});
+
+// Goal actions
+addGoalBtn.addEventListener('click', ()=>{
+  const name = goalName.value.trim(); const target = Number(goalAmount.value||0);
+  if(!name || target<=0){ alert('Enter goal name and positive target'); return; }
+  state.goals.push({id:uid('g_'), name, target, progress:0});
+  goalName.value=''; goalAmount.value=''; recalcAll();
+});
+
+window.editExpense = function(ev){
+  const id = ev.target.dataset.id;
+  const item = state.expenses.find(x=>x.id===id);
+  if(!item) return;
+  const newDesc = prompt('Edit description', item.desc) ?? item.desc;
+  const newAmt = Number(prompt('Edit amount', item.amount) ?? item.amount);
+  const newDate = prompt('Edit date (YYYY-MM-DD)', item.date) ?? item.date;
+  const newCat = prompt('Edit category', item.category) ?? item.category;
+  item.desc = newDesc; item.amount = newAmt; item.date = newDate; item.category = newCat;
+  recalcAll();
+}
+
+window.deleteExpense = function(ev){
+  const id = ev.target.dataset.id;
+  if(!confirm('Delete this expense?')) return;
+  state.expenses = state.expenses.filter(x=>x.id!==id);
+  recalcAll();
+}
+
+window.removeGoal = function(ev){
+  const id = ev.target.dataset.id;
+  if(!confirm('Remove this goal?')) return;
+  state.goals = state.goals.filter(g=>g.id!==id);
+  recalcAll();
+}
+
+window.addToGoal = function(ev){
+  const id = ev.target.dataset.id;
+  const g = state.goals.find(x=>x.id===id);
+  if(!g) return;
+  const val = Number(prompt('Amount to add to goal (₹):', '0')||0);
+  if(val>0){ g.progress += val; recalcAll(); maybeNotify(`Added ₹${formatAmt(val)} to goal "${g.name}"`) }
+}
+
+/* ========== Alerts & Notifications ========== */
+function showAlert(text){
+  const div = document.createElement('div');
+  div.className = 'card alert';
+  div.textContent = text;
+  alertsArea.appendChild(div);
+}
+
+function maybeNotify(text){
+  // small helper to notify user
+  if(window.Notification && Notification.permission === 'granted'){
+    new Notification('Student Finance Manager', {body:text});
+  }
+}
+
+/* Notifications toggle */
+notifyToggle.addEventListener('click', async ()=>{
+  if(!('Notification' in window)){ alert('Notifications not supported in this browser'); return; }
+  if(Notification.permission === 'granted'){ alert('Notifications already granted'); } 
+  else {
+    const res = await Notification.requestPermission();
+    if(res === 'granted'){ alert('Notifications enabled'); } else { alert('Notifications denied'); }
+  }
+});
+
+/* ========== Initialize ========== */
+loadState();
+recalcAll();
+
+/* Expose for debugging */
+window._sfm_state = state;
+
+</script>
+</body>
+</html>
